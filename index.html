@@ -1772,9 +1772,9 @@
           <thead>
             <tr>
               <th style="width:230px;">Nombres</th>
+              <th style="width:110px;">Horario</th>
               <th style="width:90px;">Ingreso</th>
               <th style="width:90px;">Salida</th>
-              <th style="width:110px;">Horario</th>
               <th style="width:150px;">Tipo</th>
               <th style="width:110px;">Horas</th>
               <th>Observación</th>
@@ -2930,6 +2930,7 @@ function renderReporteTable(){
           <select class="rep-f" data-campo="empleadoId">${opcionesNombre}</select>
           ${mostrarNombreManual ? `<input type="text" class="rep-f" data-campo="nombreManual" value="${fila.nombreManual || ''}" placeholder="Nombre" style="margin-top:2px;">` : ''}
         </td>
+        <td><input type="text" class="rep-f" data-campo="horario" value="${fila.horario || ''}" placeholder="Horario"></td>
         <td>
           <input type="time" class="rep-f" data-campo="ingreso" value="${fila.ingreso || ''}">
           <div class="rep-time-label rep-label-ingreso" style="${(fila._atrasoMin||0) > 0 ? 'color:var(--contra); font-weight:700;' : ''}">${(fila._atrasoMin||0) > 0 ? `⏰ Atraso: ${formatMinutes(fila._atrasoMin)}` : ''}</div>
@@ -2938,7 +2939,6 @@ function renderReporteTable(){
           <input type="time" class="rep-f" data-campo="salida" value="${fila.salida || ''}">
           <div class="rep-time-label rep-label-salida" style="${(fila._salidaTempranoMin||0) > 0 ? 'color:var(--contra); font-weight:700;' : ''}">${(fila._salidaTempranoMin||0) > 0 ? `⏰ Salió antes: ${formatMinutes(fila._salidaTempranoMin)}` : ''}</div>
         </td>
-        <td><input type="text" class="rep-f" data-campo="horario" value="${fila.horario || ''}" placeholder="Horario"></td>
         <td><select class="rep-f" data-campo="tipo">
           <option value="">—</option>
           ${TIPOS_OBS.map(t => `<option value="${t}" ${fila.tipo === t ? 'selected' : ''}>${t}</option>`).join('')}
@@ -3028,6 +3028,19 @@ function getNombreFila(fila){
   if(fila.empleadoId === '__manual__') return fila.nombreManual || '';
   const emp = empleados.find(e => e.id === fila.empleadoId);
   return emp ? `${emp.nombres} ${emp.apellidos}` : '';
+}
+
+// Same as getNombreFila, but only the first word of Nombres + first word of
+// Apellidos — used in the PDF export where the Nombres column is narrow, so
+// a compound name (e.g. "Fernando Andrés Vera González") still fits on one
+// line instead of wrapping or getting cut off.
+function getNombreCortoFila(fila){
+  if(fila.empleadoId === '__manual__') return fila.nombreManual || '';
+  const emp = empleados.find(e => e.id === fila.empleadoId);
+  if(!emp) return '';
+  const primerNombre = (emp.nombres || '').trim().split(/\s+/)[0] || '';
+  const primerApellido = (emp.apellidos || '').trim().split(/\s+/)[0] || '';
+  return `${primerNombre} ${primerApellido}`.trim();
 }
 
 async function onRepFieldChange(e){
@@ -3317,22 +3330,51 @@ function agregarPaginaReporteAlPdf(doc, { piazzas, tituloExtra, fecha, turnoRang
   doc.text(`Supervisor: ${supervisor || '-'}    Operador: ${operador || '-'}`, 14, y);
   y += 5;
 
+  // Parallel array tracking, per body row, which Tipo (if any) that row
+  // represents — used below to paint the whole row the same background
+  // color it has on screen (rep-row-contra / -favor / -novedad). Piazza
+  // header rows get `null` so their own explicit color is left alone.
   const body = [];
+  const filaTipoPorRow = [];
+  const COLOR_CONTRA = [253, 232, 228];
+  const COLOR_FAVOR = [227, 243, 233];
+  const COLOR_NOVEDAD = [255, 246, 218];
+
   piazzas.forEach(pg => {
     body.push([{ content: pg.nombre, colSpan: 7, styles: { fillColor: hexToRgb(PIAZZA_COLORES[pg.nombre] || '#7a8a95'), textColor: [255,255,255], fontStyle: 'bold', halign: 'center' } }]);
+    filaTipoPorRow.push(null);
     pg.filas.forEach(f => {
       const imp = computeImpacto(f);
       const impactoTxt = imp.tipo === 'favor' ? `+${imp.horas}h` : (imp.tipo === 'contra' ? `-${imp.horas}h` : '-');
-      body.push([getNombreFila(f) || '-', f.ingreso || '-', f.salida || '-', f.horario || '-', f.tipo || '-', f.detalle || '-', impactoTxt]);
+      body.push([getNombreCortoFila(f) || '-', f.horario || '-', f.ingreso || '-', f.salida || '-', f.tipo || '-', f.detalle || '-', impactoTxt]);
+      filaTipoPorRow.push(f.tipo || null);
     });
   });
 
   doc.autoTable({
     startY: y + 5,
-    head: [['Nombres','Ingreso','Salida','Horario','Tipo','Observación','Impacto']],
+    head: [['Nombres','Horario','Ingreso','Salida','Tipo','Observación','Impacto']],
     body,
-    styles: { fontSize: 7.5, cellPadding: 1.5 },
-    headStyles: { fillColor: [58,63,107] }
+    theme: 'grid',
+    styles: { fontSize: 7.5, cellPadding: 1.5, lineWidth: 0.1, lineColor: [180,180,180] },
+    headStyles: { fillColor: [58,63,107] },
+    margin: { left: 14, right: 14 },
+    columnStyles: {
+      0: { cellWidth: 40, overflow: 'ellipsize' },  // Nombres — wide enough that a full name+surname fits on one line; if it still doesn't, truncate with "..." instead of wrapping
+      1: { cellWidth: 22 },  // Horario
+      2: { cellWidth: 16 },  // Ingreso
+      3: { cellWidth: 16 },  // Salida
+      4: { cellWidth: 22 },  // Tipo
+      5: { cellWidth: 50 },  // Observación — extra room
+      6: { cellWidth: 16 }   // Impacto
+    },
+    didParseCell: (data) => {
+      if(data.section !== 'body') return;
+      const tipo = filaTipoPorRow[data.row.index];
+      if(tipo === 'Atraso' || tipo === 'Salida antes de tiempo') data.cell.styles.fillColor = COLOR_CONTRA;
+      else if(tipo === 'Horas extras') data.cell.styles.fillColor = COLOR_FAVOR;
+      else if(tipo === 'Novedad' || tipo === 'Permiso' || tipo === 'Otros') data.cell.styles.fillColor = COLOR_NOVEDAD;
+    }
   });
 }
 
@@ -3760,15 +3802,15 @@ function verHistorialRepDetalle(id){
     const color = PIAZZA_COLORES[pg.nombre] || '#7a8a95';
     bodyHtml += `<div style="background:${color}; color:#fff; font-weight:800; text-align:center; padding:8px; border-radius:10px; margin-bottom:6px; text-transform:uppercase; font-size:12.5px;">${pg.nombre}</div>`;
     bodyHtml += `<table class="rep-table" style="margin-bottom:16px;">
-      <thead><tr><th>Nombres</th><th>Ingreso</th><th>Salida</th><th>Horario</th><th>Tipo</th><th>Horas</th><th>Observación</th></tr></thead>
+      <thead><tr><th>Nombres</th><th>Horario</th><th>Ingreso</th><th>Salida</th><th>Tipo</th><th>Horas</th><th>Observación</th></tr></thead>
       <tbody>`;
     pg.filas.forEach(f => {
       const nombre = f.empleadoId === '__manual__' ? (f.nombreManual || '—') : ((empleados.find(e => e.id === f.empleadoId) || {}).nombres ? `${empleados.find(e => e.id === f.empleadoId).nombres} ${empleados.find(e => e.id === f.empleadoId).apellidos}` : '—');
       bodyHtml += `<tr class="${claseFilaSegunTipo(f.tipo)}">
         <td>${nombre}</td>
+        <td>${f.horario || '—'}</td>
         <td>${f.ingreso || '—'}</td>
         <td>${f.salida || '—'}</td>
-        <td>${f.horario || '—'}</td>
         <td>${f.tipo || '—'}</td>
         <td>${decimalHoursToHM(f.horas || 0)}</td>
         <td>${f.detalle || '—'}</td>
@@ -3877,7 +3919,7 @@ function editarHistorialRepDetalle(id){
     const color = PIAZZA_COLORES[pg.nombre] || '#7a8a95';
     bodyHtml += `<div style="background:${color}; color:#fff; font-weight:800; text-align:center; padding:8px; border-radius:10px; margin-bottom:6px; text-transform:uppercase; font-size:12.5px;">${pg.nombre}</div>`;
     bodyHtml += `<table class="rep-table" style="margin-bottom:16px;">
-      <thead><tr><th>Nombres</th><th>Ingreso</th><th>Salida</th><th>Horario</th><th>Tipo</th><th>Observación</th><th>Impacto</th></tr></thead>
+      <thead><tr><th>Nombres</th><th>Horario</th><th>Ingreso</th><th>Salida</th><th>Tipo</th><th>Observación</th><th>Impacto</th></tr></thead>
       <tbody>`;
     pg.filas.forEach(f => {
       aplicarAutoDeteccion(f);
@@ -3888,9 +3930,9 @@ function editarHistorialRepDetalle(id){
         : (impacto.tipo === 'contra' ? `<span class="rep-impacto-contra">-${impacto.horas}h</span>` : '');
       bodyHtml += `<tr class="${claseFilaSegunTipo(f.tipo)}" data-piazza-id="${pg.id}" data-fila-id="${f.id}">
         <td>${nombre}</td>
+        <td><input type="text" class="hist-edit-f" data-campo="horario" value="${f.horario || ''}"></td>
         <td><input type="time" class="hist-edit-f" data-campo="ingreso" value="${f.ingreso || ''}"></td>
         <td><input type="time" class="hist-edit-f" data-campo="salida" value="${f.salida || ''}"></td>
-        <td><input type="text" class="hist-edit-f" data-campo="horario" value="${f.horario || ''}"></td>
         <td><select class="hist-edit-f" data-campo="tipo">
           <option value="">—</option>
           ${TIPOS_OBS.map(t => `<option value="${t}" ${f.tipo === t ? 'selected' : ''}>${t}</option>`).join('')}
