@@ -1101,6 +1101,22 @@
   }
   .btn-add-row:hover{ background: var(--celeste-deep); }
 
+  /* Vista de Perfil / Hoja: nunca dejar que el texto se salga de la tabla */
+  #perfil-content, #hoja-resumen-asistencia{ overflow-x:hidden; max-width:100%; }
+  #perfil-content .att-table td, #hoja-resumen-asistencia .att-table td{
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    min-width: 0;
+    max-width: 0;
+  }
+  .deuda-table{ width:100%; border-collapse:collapse; font-size:13px; }
+  .deuda-table th{ text-align:left; padding:8px 10px; font-size:11.5px; text-transform:uppercase; color:var(--ink-soft); border-bottom:2px solid var(--line); }
+  .deuda-table td{ padding:9px 10px; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
+  .deuda-table td.num{ text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .deuda-debe{ color:var(--contra); font-weight:700; }
+  .deuda-ok{ color:var(--favor); font-weight:700; }
+
   .att-table{
     width:100%;
     border-collapse: collapse;
@@ -1374,7 +1390,7 @@
     body *{ visibility:hidden; }
     .modal-box, .modal-box *{ visibility:visible; }
     .modal-box{ position:absolute; top:0; left:0; box-shadow:none; max-height:none; }
-    .modal-close-row, .hoja-actions{ display:none !important; }
+    .modal-close-row, .hoja-actions, .hoja-filtro{ display:none !important; }
     * {
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
@@ -1441,6 +1457,7 @@
     <button class="tab-btn" data-tab="tab-lista">Personal registrado</button>
     <button class="tab-btn" data-tab="tab-atrasos">Atrasos vs horas a favor</button>
     <button class="tab-btn" data-tab="tab-calif">Calificación Semanal</button>
+    <button class="tab-btn" data-tab="tab-deuda">Horas por devolver</button>
     <button class="tab-btn tab-btn-perfil" data-tab="tab-perfil">Vista de Perfil de Personal</button>
     <button class="tab-btn tab-btn-reporte" data-tab="tab-reporte">Reporte Diario de Mantenimiento</button>
     <button class="tab-btn tab-btn-historial" data-tab="tab-historial-rep">Historial de Reportes</button>
@@ -1631,6 +1648,7 @@
         </select>
         <input type="text" class="search" id="search-box" placeholder="Buscar por nombre...">
         <span class="count-chip" id="count-chip">0 empleados</span>
+        <span class="btn-mini" id="btn-prueba" style="background:#e67e22;color:#fff;border-color:#e67e22;">🧪 Trabajador de prueba</span>
       </div>
 
       <div id="list-area" class="loading-msg">Cargando registros...</div>
@@ -1682,6 +1700,24 @@
     </div>
 
     <!-- CALIFICACIÓN SEMANAL PANEL -->
+    <div class="panel tab-panel" id="tab-deuda">
+      <div class="section-band">HORAS POR DEVOLVER (EN CONTRA − A FAVOR)</div>
+      <div class="att-filters" style="margin-bottom:14px; align-items:flex-end;">
+        <div class="field grow">
+          <label for="deuda-piazza">Piazza donde trabaja</label>
+          <select id="deuda-piazza"><option value="">Todas</option></select>
+        </div>
+        <div class="field grow">
+          <label for="deuda-buscar">Buscar</label>
+          <input type="text" id="deuda-buscar" placeholder="Nombre o apellido...">
+        </div>
+        <label style="display:flex;gap:6px;align-items:center;font-size:13px;padding-bottom:10px;"><input type="checkbox" id="deuda-solo" checked> Solo quienes deben horas</label>
+        <span class="btn-mini" id="btn-deuda-pdf" style="margin-bottom:6px;">🖨️ Exportar PDF</span>
+      </div>
+      <div id="deuda-resumen" style="margin-bottom:10px; font-size:13px; color:var(--ink-soft);"></div>
+      <div id="deuda-lista"></div>
+    </div>
+
     <div class="panel tab-panel" id="tab-calif">
       <div class="rep-sticky-top">
         <div class="section-band">CALIFICACIÓN SEMANAL DEL PERSONAL</div>
@@ -1873,6 +1909,29 @@
   </div>
 </div>
 
+<div class="modal-overlay" id="export-secciones-modal">
+  <div class="modal-box" style="max-width:460px;">
+    <div class="modal-close-row">
+      <div class="btn-mini" id="btn-close-export-secciones">✕ Cerrar</div>
+    </div>
+    <h2 class="hoja-title" style="font-size:16px;">¿Qué incluir en el PDF?</h2>
+    <div style="margin:6px 0 12px; display:flex; gap:8px;">
+      <span class="btn-mini" id="btn-export-sec-todos">Seleccionar todo</span>
+      <span class="btn-mini" id="btn-export-sec-ninguno">Ninguno</span>
+    </div>
+    <div id="export-secciones-lista" style="display:flex; flex-direction:column; gap:10px;">
+      <label style="display:flex;gap:8px;align-items:center;cursor:pointer;"><input type="checkbox" class="export-sec-chk" value="atrasos" checked> Atrasos</label>
+      <label style="display:flex;gap:8px;align-items:center;cursor:pointer;"><input type="checkbox" class="export-sec-chk" value="salidas" checked> Salidas antes de tiempo</label>
+      <label style="display:flex;gap:8px;align-items:center;cursor:pointer;"><input type="checkbox" class="export-sec-chk" value="horas" checked> Faltas / Horas a favor y en contra</label>
+      <label style="display:flex;gap:8px;align-items:center;cursor:pointer;"><input type="checkbox" class="export-sec-chk" value="novedades" checked> Novedades (Permisos, Otros)</label>
+      <label style="display:flex;gap:8px;align-items:center;cursor:pointer;"><input type="checkbox" class="export-sec-chk" value="comportamiento" checked> Mal comportamiento</label>
+    </div>
+    <div style="margin-top:16px; text-align:center;">
+      <button class="btn-pdf-small" id="btn-export-sec-confirmar">🖨️ Exportar PDF</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="export-meses-modal">
   <div class="modal-box" style="max-width:520px;">
     <div class="modal-close-row">
@@ -1915,7 +1974,15 @@
       <div class="hoja-photo" id="hoja-photo">📷</div>
     </div>
     <div id="hoja-resumen-asistencia"></div>
-    <div class="hoja-comentarios">
+    <div class="hoja-filtro" style="margin:10px 0; padding:8px 10px; background:#eef9fa; border-radius:10px; font-size:13px; display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center;">
+      <strong>Mostrar / imprimir:</strong>
+      <label><input type="checkbox" class="hoja-sec-chk" value="atrasos" checked> Atrasos</label>
+      <label><input type="checkbox" class="hoja-sec-chk" value="salidas" checked> Salidas</label>
+      <label><input type="checkbox" class="hoja-sec-chk" value="horas" checked> Faltas / Horas</label>
+      <label><input type="checkbox" class="hoja-sec-chk" value="novedades" checked> Novedades</label>
+      <label><input type="checkbox" class="hoja-sec-chk" value="comportamiento" checked> Comportamiento</label>
+    </div>
+    <div class="hoja-comentarios" data-sec="comportamiento">
       <h3>Comentarios</h3>
       <div class="comment-log" id="comment-log"></div>
       <textarea id="new-comment" placeholder="Escribe una nueva observación..."></textarea>
@@ -2129,26 +2196,47 @@ function buildResumenAsistenciaHtml(emp){
       Promedio semanal: ${promedio === null ? 'Sin calificaciones' : promedio}
     </div>
 
+    <div data-sec="atrasos">
     <div class="section-band section-band-perfil-sub">Atrasos</div>
     <table class="att-table"><thead><tr><th>Fecha</th><th>Hora que debía ingresar</th><th>Hora que ingresó</th><th>Total</th><th>Motivo</th></tr></thead><tbody>${atrasosRows}</tbody></table>
+    </div>
 
+    <div data-sec="salidas">
     <div class="section-band section-band-perfil-sub">Salidas antes de tiempo</div>
     <table class="att-table"><thead><tr><th>Fecha</th><th>Hora que salió</th><th>Hora que debía salir</th><th>Total</th><th>Motivo</th></tr></thead><tbody>${salidasRows}</tbody></table>
+    </div>
 
+    <div data-sec="horas">
     <div class="section-band section-band-perfil-sub">Horas a favor / en contra</div>
     <div class="balance-badge ${balCls}" style="margin-bottom:8px;">Balance: ${decimalHoursToHM(neto)} &nbsp;(${decimalHoursToHM(favor)} a favor · ${decimalHoursToHM(contra)} en contra)</div>
     <table class="att-table cols-4"><thead><tr><th>Fecha</th><th>Tipo</th><th>Horas</th><th>Motivo</th></tr></thead><tbody>${horasRows}</tbody></table>
+    </div>
 
+    <div data-sec="novedades">
     <div class="section-band section-band-perfil-sub">Novedades (Permisos, Otros)</div>
     <table class="att-table cols-novedad-ro"><thead><tr><th>Fecha</th><th>Tipo</th><th>Detalle</th><th>Foto</th></tr></thead><tbody>${novedadesRows}</tbody></table>
+    </div>
   `;
 }
 
+let exportSeccionesEmp = null;
 function exportarPerfilPdf(empId){
-  const emp = empleados.find(e => e.id === empId);
+  const emp = (empId && typeof empId === 'string') ? empleados.find(e => e.id === empId) : getAttEmpleado();
   if(!emp) return;
-  exportAttPdf(emp);
+  exportSeccionesEmp = emp;
+  document.getElementById('export-secciones-modal').classList.add('show');
 }
+function cerrarExportSecciones(){ document.getElementById('export-secciones-modal').classList.remove('show'); }
+document.getElementById('btn-close-export-secciones').addEventListener('click', cerrarExportSecciones);
+document.getElementById('export-secciones-modal').addEventListener('click', (e) => { if(e.target.id === 'export-secciones-modal') cerrarExportSecciones(); });
+document.getElementById('btn-export-sec-todos').addEventListener('click', () => document.querySelectorAll('.export-sec-chk').forEach(c => c.checked = true));
+document.getElementById('btn-export-sec-ninguno').addEventListener('click', () => document.querySelectorAll('.export-sec-chk').forEach(c => c.checked = false));
+document.getElementById('btn-export-sec-confirmar').addEventListener('click', () => {
+  const secs = [...document.querySelectorAll('.export-sec-chk')].filter(c => c.checked).map(c => c.value);
+  if(!secs.length){ showToast('Elige al menos una sección'); return; }
+  cerrarExportSecciones();
+  if(exportSeccionesEmp) exportAttPdf(exportSeccionesEmp, secs);
+});
 
 function renderPerfil(empId){
   const emp = empleados.find(e => e.id === empId);
@@ -2212,9 +2300,74 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
     btn.classList.add('active');
     document.getElementById(btn.dataset.tab).classList.add('active');
     if(btn.dataset.tab === 'tab-calif') renderCalifTable();
+    if(btn.dataset.tab === 'tab-deuda') renderDeuda();
     if(btn.dataset.tab === 'tab-reporte') initReporteTab();
     if(btn.dataset.tab === 'tab-historial-rep') initHistorialRepTab();
   });
+});
+
+
+// ---- Horas por devolver (en contra cruzadas con a favor) ----
+function calcularDeudaPersonal(){
+  const piaz = document.getElementById('deuda-piazza').value;
+  const q = (document.getElementById('deuda-buscar').value || '').trim().toLowerCase();
+  const solo = document.getElementById('deuda-solo').checked;
+  return empleados.map(e => {
+    const b = computeBalance(ensureAsistencia(e));
+    return { emp: e, favor: b.favor, contra: b.contra, debe: Math.round((b.contra - b.favor) * 100) / 100 };
+  }).filter(r => (!piaz || r.emp.piazza === piaz)
+              && (!q || (r.emp.nombres + ' ' + r.emp.apellidos).toLowerCase().includes(q))
+              && (!solo || r.debe > 0))
+    .sort((a,b) => ordenPiazza(a.emp.piazza) - ordenPiazza(b.emp.piazza)
+                 || b.debe - a.debe
+                 || (a.emp.apellidos||'').localeCompare(b.emp.apellidos||''));
+}
+function renderDeuda(){
+  const selP = document.getElementById('deuda-piazza');
+  if(selP.options.length <= 1){
+    PIAZZAS.forEach(pz => selP.insertAdjacentHTML('beforeend', `<option value="${pz}">${pz}</option>`));
+  }
+  const filas = calcularDeudaPersonal();
+  const totalDebe = filas.reduce((s,r) => s + Math.max(r.debe,0), 0);
+  const nDeben = filas.filter(r => r.debe > 0).length;
+  document.getElementById('deuda-resumen').innerHTML = `<strong>${filas.length}</strong> trabajador(es) · <strong>${nDeben}</strong> deben horas · total por devolver: <strong>${decimalHoursToHM(totalDebe)}</strong>`;
+  document.getElementById('deuda-lista').innerHTML = filas.length ? `
+    <table class="deuda-table"><thead><tr>
+      <th>Piazza</th><th>Turno</th><th>Apellidos</th><th>Nombres</th>
+      <th style="text-align:right">En contra</th><th style="text-align:right">A favor</th><th style="text-align:right">Debe devolver</th>
+    </tr></thead><tbody>${filas.map(r => `
+      <tr>
+        <td>${r.emp.piazza || '—'}</td>
+        <td>${turnoSummary(r.emp.turno)}</td>
+        <td>${r.emp.apellidos}</td>
+        <td>${r.emp.nombres}</td>
+        <td class="num">${decimalHoursToHM(r.contra)}</td>
+        <td class="num">${decimalHoursToHM(r.favor)}</td>
+        <td class="num ${r.debe > 0 ? 'deuda-debe' : 'deuda-ok'}">${r.debe > 0 ? decimalHoursToHM(r.debe) : (r.debe < 0 ? '+' + decimalHoursToHM(-r.debe) + ' a favor' : 'Al día')}</td>
+      </tr>`).join('')}</tbody></table>`
+    : '<div class="att-empty-hint">Nadie debe horas con estos filtros.</div>';
+}
+['deuda-piazza','deuda-solo'].forEach(id => document.getElementById(id).addEventListener('change', renderDeuda));
+document.getElementById('deuda-buscar').addEventListener('input', renderDeuda);
+document.getElementById('btn-deuda-pdf').addEventListener('click', () => {
+  const filas = calcularDeudaPersonal();
+  if(!filas.length){ showToast('No hay datos para exportar.'); return; }
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ orientation:'landscape' });
+  doc.setFontSize(15); doc.setFont(undefined,'bold');
+  doc.text('Horas por devolver (en contra - a favor)', 14, 15);
+  doc.setFont(undefined,'normal'); doc.setFontSize(9);
+  doc.text('Generado: ' + new Date().toLocaleDateString('es-EC'), 14, 21);
+  doc.autoTable({
+    startY: 25,
+    head: [['Piazza','Turno','Apellidos','Nombres','En contra','A favor','Debe devolver']],
+    body: filas.map(r => [r.emp.piazza || '-', turnoSummary(r.emp.turno), r.emp.apellidos, r.emp.nombres, decimalHoursToHM(r.contra), decimalHoursToHM(r.favor), r.debe > 0 ? decimalHoursToHM(r.debe) : (r.debe < 0 ? '+' + decimalHoursToHM(-r.debe) + ' a favor' : 'Al día')]),
+    styles: { fontSize: 8.5, cellPadding: 2, lineColor:[200,200,200], lineWidth:0.2 },
+    headStyles: { fillColor:[20,184,200] },
+    columnStyles: { 0:{cellWidth:28}, 1:{cellWidth:70}, 2:{cellWidth:45}, 3:{cellWidth:45}, 4:{cellWidth:25,halign:'right'}, 5:{cellWidth:25,halign:'right'}, 6:{cellWidth:35,halign:'right'} },
+    margin: { left:14, right:14 }
+  });
+  doc.save('Horas_por_devolver.pdf');
 });
 
 // ---- Atrasos / Salidas / Horas a Favor module ----
@@ -4755,7 +4908,7 @@ function renderAttContent(){
 
   renderHistorial(emp);
   renderStats(asis, emp);
-  document.getElementById('btn-export-pdf').addEventListener('click', exportAttPdf);
+  document.getElementById('btn-export-pdf').addEventListener('click', () => exportarPerfilPdf());
 }
 
 function verFotoAmpliada(url){
@@ -5272,8 +5425,9 @@ document.getElementById('edit-att-modal').addEventListener('click', (e) => {
   if(e.target.id === 'edit-att-modal') document.getElementById('edit-att-modal').classList.remove('show');
 });
 
-function exportAttPdf(empArg){
+function exportAttPdf(empArg, secciones){
   const emp = empArg || getAttEmpleado();
+  const inc = k => !secciones || secciones.includes(k);
   if(!emp) return;
   const asis = ensureAsistencia(emp);
   const { favor, contra, neto } = computeBalance(asis);
@@ -5318,8 +5472,9 @@ function exportAttPdf(empArg){
   }
 
   let y = doc.lastAutoTable.finalY + 12;
-
   doc.setFontSize(11);
+
+  if(inc('atrasos')){
   doc.text('Atrasos', 14, y);
   doc.autoTable({
     startY: y + 4,
@@ -5334,6 +5489,9 @@ function exportAttPdf(empArg){
   });
   y = doc.lastAutoTable.finalY + 12;
 
+  }
+
+  if(inc('salidas')){
   doc.text('Salidas antes de tiempo', 14, y);
   doc.autoTable({
     startY: y + 4,
@@ -5348,6 +5506,9 @@ function exportAttPdf(empArg){
   });
   y = doc.lastAutoTable.finalY + 12;
 
+  }
+
+  if(inc('horas')){
   doc.text('Horas a favor y en contra', 14, y);
   doc.autoTable({
     startY: y + 4,
@@ -5362,6 +5523,9 @@ function exportAttPdf(empArg){
   });
   y = doc.lastAutoTable.finalY + 12;
 
+  }
+
+  if(inc('novedades')){
   doc.text('Novedades (Permiso, Otros)', 14, y);
   doc.autoTable({
     startY: y + 4,
@@ -5376,6 +5540,9 @@ function exportAttPdf(empArg){
   });
   y = doc.lastAutoTable.finalY + 12;
 
+  }
+
+  if(inc('comportamiento')){
   const comentarios = emp.comentarios || [];
   doc.text('Comportamiento', 14, y);
   doc.autoTable({
@@ -5393,10 +5560,14 @@ function exportAttPdf(empArg){
   });
   y = doc.lastAutoTable.finalY + 10;
 
+  }
+
+  if(inc('horas')){
   doc.setFontSize(11);
   const balanceEtiquetaPdf = neto > 0 ? 'A FAVOR' : (neto < 0 ? 'EN CONTRA' : 'SIN DIFERENCIA');
   doc.text(`Balance final: ${decimalHoursToHM(neto)} (${balanceEtiquetaPdf})  —  Favor: ${decimalHoursToHM(favor)} / En contra: ${decimalHoursToHM(contra)}`, 14, y);
 
+  }
   doc.save(`Informe_${emp.nombres}_${emp.apellidos}.pdf`);
 }
 
@@ -6058,6 +6229,62 @@ document.getElementById('filter-piazza').addEventListener('change', renderList);
 document.getElementById('filter-dep').addEventListener('change', renderList);
 document.getElementById('search-box').addEventListener('input', renderList);
 
+
+// ---- Trabajador de prueba (para simular reportes) ----
+const ID_EMP_PRUEBA = 'emp_prueba_demo';
+async function toggleTrabajadorPrueba(){
+  const idx = empleados.findIndex(e => e.id === ID_EMP_PRUEBA);
+  if(idx !== -1){
+    if(!confirm('Ya existe el trabajador de prueba. ¿Eliminarlo?')) return;
+    empleados.splice(idx, 1);
+    renderList();
+    await saveEmpleados();
+    showToast('Trabajador de prueba eliminado.');
+    return;
+  }
+  const f = n => { const d = new Date(); d.setDate(d.getDate() - n); return d.toISOString().slice(0,10); };
+  const id = k => 'att_prueba_' + k;
+  empleados.push({
+    id: ID_EMP_PRUEBA,
+    departamento: 'Mantenimiento', piazzaEnrolado: 'Murano', piazza: 'Murano',
+    nombres: 'PRUEBA', apellidos: 'Demo (borrar)',
+    fechaNacimiento: '1995-05-10', fechaIngreso: '2022-03-01',
+    turno: { _modo: 'dias', lunes:{ingreso:'07:00',salida:'16:00'}, martes:{ingreso:'07:00',salida:'16:00'}, miercoles:{ingreso:'07:00',salida:'16:00'}, jueves:{ingreso:'07:00',salida:'16:00'}, viernes:{ingreso:'07:00',salida:'16:00'}, sabado:{libre:true}, domingo:{libre:true} },
+    foto: null,
+    comentarios: [
+      { id:'com_prueba_1', fecha:f(3), reporte:'Se le llamó la atención por no usar el uniforme completo.', procedimiento:'verbal', porcentaje:null, foto:null, createdAt:Date.now()-3 },
+      { id:'com_prueba_2', fecha:f(12), reporte:'Discusión con un compañero durante el turno.', procedimiento:'escrito', porcentaje:null, foto:null, createdAt:Date.now()-2 },
+      { id:'com_prueba_3', fecha:f(25), reporte:'Abandonó su puesto sin autorización.', procedimiento:'sancion', porcentaje:10, foto:null, createdAt:Date.now()-1 }
+    ],
+    asistencia: {
+      atrasos: [
+        { id:id('a1'), fecha:f(2), horaInicio:'07:00', horaFin:'07:25', motivo:'Tráfico' },
+        { id:id('a2'), fecha:f(9), horaInicio:'07:00', horaFin:'07:50', motivo:'Sin justificación' },
+        { id:id('a3'), fecha:f(20), horaInicio:'07:00', horaFin:'07:10', motivo:'Bus' }
+      ],
+      salidas: [
+        { id:id('s1'), fecha:f(5), horaInicio:'14:30', horaFin:'16:00', motivo:'Cita personal' },
+        { id:id('s2'), fecha:f(15), horaInicio:'15:00', horaFin:'16:00', motivo:'Malestar' }
+      ],
+      horas: [
+        { id:id('h1'), fecha:f(4), tipo:'contra', horas:8, motivo:'Falta injustificada' },
+        { id:id('h2'), fecha:f(11), tipo:'contra', horas:8, motivo:'Falta injustificada' },
+        { id:id('h3'), fecha:f(7), tipo:'favor', horas:3, motivo:'Horas extras' }
+      ],
+      novedades: [
+        { id:'manual_prueba_1', fecha:f(6), tipo:'Permiso', detalle:'Permiso médico, certificado adjunto', foto:'' },
+        { id:'manual_prueba_2', fecha:f(18), tipo:'Otros', detalle:'Trámite en el IESS', foto:'' }
+      ]
+    },
+    calificaciones: [],
+    createdAt: Date.now()
+  });
+  renderList();
+  await saveEmpleados();
+  showToast('Trabajador de prueba creado: busca "PRUEBA".');
+}
+document.getElementById('btn-prueba').addEventListener('click', toggleTrabajadorPrueba);
+
 // ---- Hoja de Comportamiento del Personal ----
 
 function openHoja(id){
@@ -6084,6 +6311,7 @@ function openHoja(id){
 
   renderComments(e);
 
+  document.querySelectorAll('.hoja-sec-chk').forEach(c => c.checked = true);
   document.getElementById('hoja-modal').classList.add('show');
 }
 
@@ -6128,6 +6356,12 @@ document.getElementById('btn-close-hoja').addEventListener('click', closeHoja);
 document.getElementById('hoja-modal').addEventListener('click', (e) => {
   if(e.target.id === 'hoja-modal') closeHoja();
 });
+function aplicarFiltroHoja(){
+  const modal = document.getElementById('hoja-modal');
+  const activas = new Set([...modal.querySelectorAll('.hoja-sec-chk')].filter(c => c.checked).map(c => c.value));
+  modal.querySelectorAll('[data-sec]').forEach(el => { el.style.display = activas.has(el.dataset.sec) ? '' : 'none'; });
+}
+document.querySelectorAll('.hoja-sec-chk').forEach(c => c.addEventListener('change', aplicarFiltroHoja));
 document.getElementById('btn-print-hoja').addEventListener('click', () => window.print());
 
 document.getElementById('btn-add-comment').addEventListener('click', async () => {
