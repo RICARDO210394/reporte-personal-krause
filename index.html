@@ -1711,7 +1711,14 @@
           <label for="deuda-buscar">Buscar</label>
           <input type="text" id="deuda-buscar" placeholder="Nombre o apellido...">
         </div>
-        <label style="display:flex;gap:6px;align-items:center;font-size:13px;padding-bottom:10px;"><input type="checkbox" id="deuda-solo" checked> Solo quienes deben horas</label>
+        <div class="field grow">
+          <label for="deuda-estado">Mostrar</label>
+          <select id="deuda-estado">
+            <option value="contra" selected>En contra (deben devolver horas)</option>
+            <option value="favor">A favor (se les deben horas)</option>
+            <option value="todos">Todos</option>
+          </select>
+        </div>
         <span class="btn-mini" id="btn-deuda-pdf" style="margin-bottom:6px;">🖨️ Exportar PDF</span>
       </div>
       <div id="deuda-resumen" style="margin-bottom:10px; font-size:13px; color:var(--ink-soft);"></div>
@@ -2311,15 +2318,15 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
 function calcularDeudaPersonal(){
   const piaz = document.getElementById('deuda-piazza').value;
   const q = (document.getElementById('deuda-buscar').value || '').trim().toLowerCase();
-  const solo = document.getElementById('deuda-solo').checked;
+  const estado = document.getElementById('deuda-estado').value;
   return empleados.map(e => {
     const b = computeBalance(ensureAsistencia(e));
     return { emp: e, favor: b.favor, contra: b.contra, debe: Math.round((b.contra - b.favor) * 100) / 100 };
   }).filter(r => (!piaz || r.emp.piazza === piaz)
               && (!q || (r.emp.nombres + ' ' + r.emp.apellidos).toLowerCase().includes(q))
-              && (!solo || r.debe > 0))
+              && (estado === 'todos' || (estado === 'contra' && r.debe > 0) || (estado === 'favor' && r.debe < 0)))
     .sort((a,b) => ordenPiazza(a.emp.piazza) - ordenPiazza(b.emp.piazza)
-                 || b.debe - a.debe
+                 || (estado === 'favor' ? a.debe - b.debe : b.debe - a.debe)
                  || (a.emp.apellidos||'').localeCompare(b.emp.apellidos||''));
 }
 function renderDeuda(){
@@ -2329,8 +2336,10 @@ function renderDeuda(){
   }
   const filas = calcularDeudaPersonal();
   const totalDebe = filas.reduce((s,r) => s + Math.max(r.debe,0), 0);
+  const totalFavor = filas.reduce((s,r) => s + Math.max(-r.debe,0), 0);
   const nDeben = filas.filter(r => r.debe > 0).length;
-  document.getElementById('deuda-resumen').innerHTML = `<strong>${filas.length}</strong> trabajador(es) · <strong>${nDeben}</strong> deben horas · total por devolver: <strong>${decimalHoursToHM(totalDebe)}</strong>`;
+  const nFavor = filas.filter(r => r.debe < 0).length;
+  document.getElementById('deuda-resumen').innerHTML = `<strong>${filas.length}</strong> trabajador(es) · <span class="deuda-debe">${nDeben} en contra (deben ${decimalHoursToHM(totalDebe)})</span> · <span class="deuda-ok">${nFavor} a favor (${decimalHoursToHM(totalFavor)})</span>`;
   document.getElementById('deuda-lista').innerHTML = filas.length ? `
     <table class="deuda-table"><thead><tr>
       <th>Piazza</th><th>Turno</th><th>Apellidos</th><th>Nombres</th>
@@ -2345,9 +2354,9 @@ function renderDeuda(){
         <td class="num">${decimalHoursToHM(r.favor)}</td>
         <td class="num ${r.debe > 0 ? 'deuda-debe' : 'deuda-ok'}">${r.debe > 0 ? decimalHoursToHM(r.debe) : (r.debe < 0 ? '+' + decimalHoursToHM(-r.debe) + ' a favor' : 'Al día')}</td>
       </tr>`).join('')}</tbody></table>`
-    : '<div class="att-empty-hint">Nadie debe horas con estos filtros.</div>';
+    : '<div class="att-empty-hint">No hay personal con estos filtros.</div>';
 }
-['deuda-piazza','deuda-solo'].forEach(id => document.getElementById(id).addEventListener('change', renderDeuda));
+['deuda-piazza','deuda-estado'].forEach(id => document.getElementById(id).addEventListener('change', renderDeuda));
 document.getElementById('deuda-buscar').addEventListener('input', renderDeuda);
 document.getElementById('btn-deuda-pdf').addEventListener('click', () => {
   const filas = calcularDeudaPersonal();
