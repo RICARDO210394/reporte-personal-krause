@@ -1375,6 +1375,7 @@
   }
   .calif-week-cell:hover{ outline: 2px solid var(--celeste); outline-offset: -2px; }
 
+  .cal-auto{ font-style:italic; opacity:.8; }
   .cal-empty{ color: var(--ink-soft); font-weight: 400; cursor:pointer; }
   .cal-red{ background: #f8d3cb; color: #8a3520; }
   .cal-yellow{ background: #faedb8; color: #7a5f10; }
@@ -2010,6 +2011,20 @@
     <input type="number" min="0" max="10" step="1" id="cal-score" style="width:100%; padding:10px 12px; border-radius:10px; border:1.5px solid var(--line); font-size:14px; margin-bottom:12px;">
     <label>Comentario (opcional)</label>
     <textarea id="cal-comentario" placeholder="Explica el motivo de esta calificación..." style="width:100%; min-height:80px; border-radius:10px; border:1.5px solid var(--line); padding:10px 12px; font-family:inherit; font-size:13px;"></textarea>
+    <div style="margin-top:12px; padding:10px 12px; background:#eef9fa; border-radius:10px;">
+      <label style="font-weight:700;">Copiar esta nota a otras semanas</label>
+      <select id="cal-copiar-modo" style="width:100%; padding:9px 10px; border-radius:10px; border:1.5px solid var(--line); font-size:13px; margin:6px 0;">
+        <option value="una">Solo esta semana</option>
+        <option value="hoy">Esta semana hasta la semana actual</option>
+        <option value="fin">Esta semana hasta el fin del año (52)</option>
+        <option value="rango">Rango de semanas…</option>
+      </select>
+      <div id="cal-copiar-rango" style="display:none; gap:8px; align-items:center; font-size:13px;">
+        Desde <input type="number" min="1" max="52" id="cal-copiar-desde" style="width:64px; padding:6px; border-radius:8px; border:1.5px solid var(--line);">
+        hasta <input type="number" min="1" max="52" id="cal-copiar-hasta" style="width:64px; padding:6px; border-radius:8px; border:1.5px solid var(--line);">
+      </div>
+      <label style="display:flex; gap:6px; align-items:center; font-size:12.5px; margin-top:6px; font-weight:400;"><input type="checkbox" id="cal-copiar-sobrescribir"> También reemplazar semanas que ya tienen nota puesta por mí</label>
+    </div>
     <div class="err" id="cal-err-msg"></div>
     <div class="hoja-actions">
       <button class="btn-mini" id="btn-save-cal">Guardar</button>
@@ -2306,7 +2321,7 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
     document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
     btn.classList.add('active');
     document.getElementById(btn.dataset.tab).classList.add('active');
-    if(btn.dataset.tab === 'tab-calif') renderCalifTable();
+    if(btn.dataset.tab === 'tab-calif'){ if(rellenarCalificacionesAutomaticas() > 0) saveEmpleados(); renderCalifTable(); }
     if(btn.dataset.tab === 'tab-deuda') renderDeuda();
     if(btn.dataset.tab === 'tab-reporte') initReporteTab();
     if(btn.dataset.tab === 'tab-historial-rep') initHistorialRepTab();
@@ -2593,6 +2608,39 @@ function dedupeAsistenciaEmpleado(emp){
 let calModalEmpId = null;
 let calModalSemana = null;
 
+// Semana actual (1-52) según el mismo esquema de meses del calendario de calificaciones.
+function semanaActual(fecha){
+  const d = fecha || new Date();
+  const mes = d.getMonth();
+  let base = 0;
+  for(let i = 0; i < mes; i++) base += SEMANAS_POR_MES[i];
+  const dentro = Math.min(Math.floor((d.getDate() - 1) / 7), SEMANAS_POR_MES[mes] - 1);
+  return base + dentro + 1;
+}
+
+// Rellena cada semana vacía, desde la última nota hasta la semana actual, con la última nota.
+function rellenarCalificacionesAutomaticas(){
+  const hasta = semanaActual();
+  let cambios = 0;
+  empleados.forEach(emp => {
+    const cals = emp.calificaciones || [];
+    if(!cals.length) return;
+    const ultima = cals.filter(c => c.semana <= hasta).sort((a,b) => b.semana - a.semana)[0];
+    if(!ultima) return;
+    const ocupadas = new Set(cals.map(c => c.semana));
+    for(let w = ultima.semana + 1; w <= hasta; w++){
+      if(ocupadas.has(w)) continue;
+      cals.push({ semana: w, score: ultima.score, comentario: '', createdAt: Date.now(), auto: true });
+      cambios++;
+    }
+    emp.calificaciones = cals;
+  });
+  return cambios;
+}
+document.getElementById('cal-copiar-modo').addEventListener('change', (e) => {
+  document.getElementById('cal-copiar-rango').style.display = e.target.value === 'rango' ? 'flex' : 'none';
+});
+
 function getCalificacion(emp, semana){
   return (emp.calificaciones || []).find(c => c.semana === semana) || null;
 }
@@ -2662,7 +2710,7 @@ function renderCalifTable(){
       for(let s = 1; s <= 52; s++){
         const cal = getCalificacion(e, s);
         if(cal){
-          tbody += `<td class="calif-week-cell ${scoreClass(cal.score)}" data-id="${e.id}" data-semana="${s}" title="${cal.comentario || ''}">${cal.score}</td>`;
+          tbody += `<td class="calif-week-cell ${scoreClass(cal.score)}${cal.auto ? ' cal-auto' : ''}" data-id="${e.id}" data-semana="${s}" title="${cal.auto ? 'Automática: se repitió la última nota' : (cal.comentario || '')}">${cal.score}</td>`;
         } else {
           tbody += `<td class="calif-week-cell cal-empty" data-id="${e.id}" data-semana="${s}">—</td>`;
         }
@@ -2697,6 +2745,11 @@ function openCalModal(empId, semana){
   document.getElementById('cal-comentario').value = cal ? cal.comentario : '';
   document.getElementById('cal-err-msg').textContent = '';
   document.getElementById('btn-delete-cal').style.display = cal ? 'inline-block' : 'none';
+  document.getElementById('cal-copiar-modo').value = 'una';
+  document.getElementById('cal-copiar-rango').style.display = 'none';
+  document.getElementById('cal-copiar-desde').value = semana + 1 <= 52 ? semana + 1 : 52;
+  document.getElementById('cal-copiar-hasta').value = Math.min(Math.max(semanaActual(), semana + 1), 52);
+  document.getElementById('cal-copiar-sobrescribir').checked = false;
 
   document.getElementById('cal-modal').classList.add('show');
 }
@@ -2730,6 +2783,30 @@ document.getElementById('btn-save-cal').addEventListener('click', async () => {
   const entry = { semana: calModalSemana, score, comentario, createdAt: Date.now() };
   if(idx !== -1) emp.calificaciones[idx] = entry;
   else emp.calificaciones.push(entry);
+
+  // Copiar a otras semanas (opcional)
+  const modo = document.getElementById('cal-copiar-modo').value;
+  if(modo !== 'una'){
+    let desde = calModalSemana + 1, hasta = calModalSemana;
+    if(modo === 'hoy') hasta = Math.max(semanaActual(), calModalSemana);
+    else if(modo === 'fin') hasta = 52;
+    else {
+      desde = Number(document.getElementById('cal-copiar-desde').value);
+      hasta = Number(document.getElementById('cal-copiar-hasta').value);
+      if(!desde || !hasta || desde < 1 || hasta > 52 || desde > hasta){
+        errEl.textContent = 'Rango de semanas inválido (1 a 52).';
+        return;
+      }
+    }
+    const sobrescribir = document.getElementById('cal-copiar-sobrescribir').checked;
+    for(let w = Math.max(desde,1); w <= Math.min(hasta,52); w++){
+      if(w === calModalSemana) continue;
+      const i = emp.calificaciones.findIndex(c => c.semana === w);
+      if(i !== -1 && !sobrescribir && !emp.calificaciones[i].auto) continue;
+      const copia = { semana: w, score, comentario, createdAt: Date.now(), copiada: true };
+      if(i !== -1) emp.calificaciones[i] = copia; else emp.calificaciones.push(copia);
+    }
+  }
 
   // Update the screen and close the modal right away — the calificación
   // already exists in memory, so there's no need to make the person wait
@@ -5918,7 +5995,10 @@ async function loadEmpleados(){
     consecutiveLoadErrors = 0;
     const huboMigracion = await migrarNombrePiazzaFCGaFinca();
     const huboDedup = await limpiarDuplicadosDeTodos();
-    if(huboCambios || huboMigracion || huboDedup) renderList();
+    const huboAuto = rellenarCalificacionesAutomaticas() > 0;
+    if(huboAuto){ ultimoEmpleadosRaw = JSON.stringify(empleados); saveEmpleados(); }
+    if(huboCambios || huboMigracion || huboDedup || huboAuto) renderList();
+    if(huboAuto && document.getElementById('tab-calif').classList.contains('active')) renderCalifTable();
     // The Reporte Diario and Vista de Perfil worker dropdowns depend on the
     // employee list too; refresh them only when the list actually changed,
     // and only if their tab is currently open.
